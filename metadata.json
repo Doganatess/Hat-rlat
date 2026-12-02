@@ -1,0 +1,6 @@
+{
+  "name": "Hatırlat",
+  "description": "iPhone uyumlu, 2 dakikada bir tekrarlı bildirim gönderen Türkçe kişisel hatırlatma PWA uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

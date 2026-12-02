@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/cron/process-reminders",
+      "destination": "/api/cron/process-reminders"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/|assets/|sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|pwa-.*\\.png|icon\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
