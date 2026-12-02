@@ -121,15 +121,19 @@ export function createApiApp() {
   });
 
   // Public VAPID key endpoint
-  app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
-    if (!isVapidConfigured()) {
-      res.status(503).json({
-        error: 'VAPID_PUBLIC_KEY ve VAPID_PRIVATE_KEY ortam değişkenleri tanımlı değil.',
-      });
-      return;
+  app.get('/api/push/vapid-public-key', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!isVapidConfigured()) {
+        res.status(503).json({
+          error: 'VAPID_PUBLIC_KEY ve VAPID_PRIVATE_KEY ortam değişkenleri tanımlı değil.',
+        });
+        return;
+      }
+      const {publicKey} = await ensureVapidConfigured();
+      res.json({publicKey});
+    } catch (err) {
+      next(err);
     }
-    const {publicKey} = ensureVapidConfigured();
-    res.json({publicKey});
   });
 
   // Push subscription status & recent deliveries for this device

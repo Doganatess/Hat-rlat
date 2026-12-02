@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
-import {createRequire} from 'node:module';
-import type webpushTypes from 'web-push';
+import type * as webpushTypes from 'web-push';
 import {
   computeNextOccurrenceSlot,
   getIstanbulDateParts,
@@ -17,8 +16,32 @@ import {
   type DbTaskRow,
 } from './db.ts';
 
-const require = createRequire(import.meta.url);
-const webpush = require('web-push') as typeof webpushTypes;
+type WebPushModule = typeof webpushTypes;
+let webpushPromise: Promise<WebPushModule> | null = null;
+
+async function getWebPush(): Promise<WebPushModule> {
+  if (!webpushPromise) {
+    webpushPromise = import('web-push')
+      .then((mod) => {
+        const candidate =
+          'sendNotification' in mod && typeof mod.sendNotification === 'function'
+            ? mod
+            : ((mod as unknown as {default?: WebPushModule}).default ?? mod);
+        if (
+          typeof candidate?.setVapidDetails !== 'function' ||
+          typeof candidate?.sendNotification !== 'function'
+        ) {
+          throw new Error('web-push modülü beklenen dışa aktarımları sağlamadı.');
+        }
+        return candidate as WebPushModule;
+      })
+      .catch((err) => {
+        webpushPromise = null;
+        throw err;
+      });
+  }
+  return webpushPromise;
+}
 
 let vapidConfigured = false;
 let vapidKeyFingerprint = '';
@@ -29,7 +52,7 @@ export function isVapidConfigured(): boolean {
   );
 }
 
-export function ensureVapidConfigured(): {publicKey: string; subject: string} {
+export async function ensureVapidConfigured(): Promise<{publicKey: string; subject: string}> {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim() || '';
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || '';
   const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:hatirlat@example.com';
@@ -42,6 +65,7 @@ export function ensureVapidConfigured(): {publicKey: string; subject: string} {
 
   const fingerprint = `${subject}::${publicKey}::${privateKey}`;
   if (!vapidConfigured || vapidKeyFingerprint !== fingerprint) {
+    const webpush = await getWebPush();
     webpush.setVapidDetails(subject, publicKey, privateKey);
     vapidConfigured = true;
     vapidKeyFingerprint = fingerprint;
@@ -306,17 +330,19 @@ async function sendWebPushToSubscription(
   sub: DbSubscriptionRow,
   payload: Record<string, unknown>,
   ttlSeconds: number,
-  sendNotificationFn: (
+  sendNotificationFn?: (
     subscription: webpushTypes.PushSubscription,
     data: string,
     options: webpushTypes.RequestOptions,
-  ) => Promise<unknown> = (subscription, data, options) =>
-    webpush.sendNotification(subscription, data, options),
+  ) => Promise<unknown>,
 ): Promise<{ok: boolean; expired: boolean; errorMessage: string | null}> {
-  ensureVapidConfigured();
+  await ensureVapidConfigured();
+  const sender =
+    sendNotificationFn ??
+    (await getWebPush()).sendNotification;
 
   try {
-    await sendNotificationFn(
+    await sender(
       {
         endpoint: sub.endpoint,
         keys: {
@@ -355,7 +381,7 @@ export async function processDueReminders(options?: {
   failedCount: number;
 }> {
   await ensureSchema();
-  ensureVapidConfigured();
+  await ensureVapidConfigured();
 
   const now = Date.now();
 
@@ -484,7 +510,7 @@ export async function sendTestPushForClient(clientId: string): Promise<{
   message: string;
 }> {
   await ensureSchema();
-  ensureVapidConfigured();
+  await ensureVapidConfigured();
 
   const subs = await queryRows<DbSubscriptionRow>(
     `SELECT * FROM push_subscriptions WHERE client_id = ?`,
